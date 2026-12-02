@@ -82,10 +82,8 @@ npm run dev
 
 Accede en el navegador a: `http://localhost:5173`
 
-## Usuarios de prueba sembrados (`seed.ts`)
+## Usuarios de prueba
 
-| Rol | Correo | Nombre | Contraseña |
-|---|---|---|
-| Supervisor | `c26luis@gmail.com` | Luis Carlos Salazar Quesquén (Supervisor) | luis123 | 
-| Técnico | `marco@gmail.com` | Marco Ballesteros Suarez (Técnico) | marco123 |
-| Cliente | `diego@gmail.com` | Diego Antonio Porras Bravo (Cliente) | diego123 |
+- Supervisor  Usuario: `c26luis@gmail.com`  Luis Carlos Salazar Quesquén (Supervisor)  Contraseña: luis123 
+- Técnico  Usuario: `marco@gmail.com`  Marco Ballesteros Suarez (Técnico)  Contraseña: marco123 
+- Cliente  Usuario: `diego@gmail.com`  Diego Antonio Porras Bravo (Cliente)  Contraseña: diego123 
