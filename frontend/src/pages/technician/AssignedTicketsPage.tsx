@@ -1,0 +1,162 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Eye, Search } from 'lucide-react';
+import { ticketService } from '../../services/endpoints';
+import { getErrorMessage } from '../../services/api';
+import { PaginationMeta, Ticket, TicketPriority, TicketStatus } from '../../types';
+import { formatDateTime } from '../../utils/labels';
+import { useToast } from '../../contexts/ToastContext';
+import { PriorityBadge, StatusBadge } from '../../components/Badges';
+import { EmptyState } from '../../components/EmptyState';
+import { LoadingSpinner } from '../../components/LoadingSpinner';
+import { Pagination } from '../../components/Pagination';
+
+export const AssignedTicketsPage: React.FC = () => {
+  const { showToast } = useToast();
+
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta>({ page: 1, limit: 10, total: 0, totalPages: 1 });
+  const [loading, setLoading] = useState(true);
+
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<TicketStatus | ''>('');
+  const [priority, setPriority] = useState<TicketPriority | ''>('');
+  const [page, setPage] = useState(1);
+
+  const fetchAssigned = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await ticketService.listAssigned({
+        page,
+        limit: 10,
+        search: search.trim() || undefined,
+        status: status || undefined,
+        priority: priority || undefined,
+      });
+      setTickets(res.items);
+      setPagination(res.pagination);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'No se pudieron cargar tus tickets asignados'), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [page, search, status, priority, showToast]);
+
+  useEffect(() => {
+    fetchAssigned();
+  }, [fetchAssigned]);
+
+  return (
+    <div className="space-y-6">
+      <div className="page-hero">
+        <h1 className="text-2xl font-bold text-slate-900">Mis Tickets Asignados</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Bandeja de incidencias asignadas a tu cuenta para atención, actualización de estado y registro de observaciones.
+        </p>
+      </div>
+
+      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Buscar código, asunto o cliente..."
+            className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-blue-600 focus:outline-none"
+          />
+        </div>
+
+        <select
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as TicketStatus | '');
+            setPage(1);
+          }}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+        >
+          <option value="">Todos los estados</option>
+          <option value="OPEN">Abierto</option>
+          <option value="IN_PROGRESS">En proceso</option>
+          <option value="RESOLVED">Resuelto</option>
+          <option value="CLOSED">Cerrado</option>
+        </select>
+
+        <select
+          value={priority}
+          onChange={(e) => {
+            setPriority(e.target.value as TicketPriority | '');
+            setPage(1);
+          }}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+        >
+          <option value="">Todas las prioridades</option>
+          <option value="LOW">Baja</option>
+          <option value="MEDIUM">Media</option>
+          <option value="HIGH">Alta</option>
+          <option value="CRITICAL">Crítica</option>
+        </select>
+      </div>
+
+      {loading ? (
+        <LoadingSpinner />
+      ) : tickets.length === 0 ? (
+        <EmptyState
+          title="Sin tickets asignados"
+          description="No tienes incidencias pendientes o coincidentes con los filtros actuales."
+        />
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="content-table divide-y divide-slate-200 text-sm">
+              <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-600">
+                <tr>
+                  <th className="px-4 py-3">Código</th>
+                  <th className="px-4 py-3">Asunto</th>
+                  <th className="px-4 py-3">Cliente</th>
+                  <th className="px-4 py-3">Categoría</th>
+                  <th className="px-4 py-3">Prioridad</th>
+                  <th className="px-4 py-3">Fecha</th>
+                  <th className="px-4 py-3">Estado</th>
+                  <th className="px-4 py-3 text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {tickets.map((t) => (
+                  <tr key={t.id} className="hover:bg-slate-50/70">
+                    <td data-label="Código" className="px-2 py-2 font-semibold text-[#0f2942] sm:px-4 sm:py-3">{t.code}</td>
+                    <td data-label="Asunto" className="px-2 py-2 font-medium text-slate-900 sm:px-4 sm:py-3">{t.subject}</td>
+                    <td data-label="Cliente" className="px-2 py-2 text-slate-600 sm:px-4 sm:py-3">
+                      {t.client.fullName}
+                      {t.company ? ` (${t.company.name})` : ''}
+                    </td>
+                    <td data-label="Categoría" className="px-2 py-2 text-slate-600 sm:px-4 sm:py-3">{t.category.name}</td>
+                    <td data-label="Prioridad" className="px-2 py-2 sm:px-4 sm:py-3">
+                      <PriorityBadge priority={t.priority} />
+                    </td>
+                    <td data-label="Fecha" className="px-2 py-2 text-slate-600 sm:px-4 sm:py-3">{formatDateTime(t.createdAt)}</td>
+                    <td data-label="Estado" className="px-2 py-2 sm:px-4 sm:py-3">
+                      <StatusBadge status={t.status} />
+                    </td>
+                    <td data-label="Acción" className="px-2 py-2 text-right sm:px-4 sm:py-3">
+                      <Link
+                        to={`/tickets/${t.id}`}
+                        className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                      >
+                        <Eye className="h-3.5 w-3.5" /> Atender
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination pagination={pagination} onPageChange={setPage} />
+        </div>
+      )}
+    </div>
+  );
+};

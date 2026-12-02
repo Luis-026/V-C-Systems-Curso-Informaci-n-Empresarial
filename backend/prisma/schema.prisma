@@ -1,0 +1,250 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum RoleName {
+  CLIENT
+  TECHNICIAN
+  SUPERVISOR
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum SlaTimeRule {
+  CALENDAR_HOURS
+  BUSINESS_HOURS
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        RoleName @unique
+  displayName String
+  description String?
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("roles")
+}
+
+model SLA {
+  id                    String      @id @default(uuid())
+  name                  String      @unique
+  description           String?
+  attentionTimeMinutes  Int
+  resolutionTimeMinutes Int
+  timeRule              SlaTimeRule @default(CALENDAR_HOURS)
+  businessStartHour     Int         @default(9)
+  businessEndHour       Int         @default(18)
+  businessDays          Int[]       @default([1, 2, 3, 4, 5])
+  isDefault             Boolean     @default(false)
+  isActive              Boolean     @default(true)
+  companies             Company[]
+  users                 User[]
+  tickets               Ticket[]
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@map("slas")
+}
+
+model Company {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  ruc          String?  @unique
+  contactEmail String?
+  contactPhone String?
+  slaId        String?
+  sla          SLA?     @relation(fields: [slaId], references: [id], onDelete: SetNull)
+  isActive     Boolean  @default(true)
+  users        User[]
+  tickets      Ticket[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([slaId])
+  @@map("companies")
+}
+
+model User {
+  id                   String             @id @default(uuid())
+  fullName             String
+  email                String             @unique
+  passwordHash         String
+  roleId               String
+  role                 Role               @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  companyId            String?
+  company              Company?           @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  slaId                String?
+  sla                  SLA?               @relation(fields: [slaId], references: [id], onDelete: SetNull)
+  isActive             Boolean            @default(true)
+  clientTickets        Ticket[]           @relation("ClientTickets")
+  assignedTickets      Ticket[]           @relation("AssignedTechnicianTickets")
+  technicianAssignments TicketAssignment[] @relation("AssignmentTechnician")
+  performedAssignments TicketAssignment[] @relation("AssignmentCreator")
+  ticketHistories      TicketHistory[]
+  ticketComments       TicketComment[]
+  notifications        Notification[]
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@index([roleId])
+  @@index([companyId])
+  @@index([isActive])
+  @@map("users")
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  tickets     Ticket[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isActive])
+  @@map("categories")
+}
+
+model Ticket {
+  id                   String             @id @default(uuid())
+  ticketSequence       Int                @unique @default(autoincrement())
+  code                 String             @unique
+  subject              String
+  description          String             @db.Text
+  priority             TicketPriority     @default(MEDIUM)
+  status               TicketStatus       @default(OPEN)
+  attachmentUrl        String?
+  attachmentName       String?
+  clientId             String
+  client               User               @relation("ClientTickets", fields: [clientId], references: [id], onDelete: Restrict)
+  companyId            String?
+  company              Company?           @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  categoryId           String
+  category             Category           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  assignedTechnicianId String?
+  assignedTechnician   User?              @relation("AssignedTechnicianTickets", fields: [assignedTechnicianId], references: [id], onDelete: SetNull)
+  slaId                String?
+  sla                  SLA?               @relation(fields: [slaId], references: [id], onDelete: SetNull)
+  assignedAt           DateTime?
+  firstAttentionAt     DateTime?
+  resolvedAt           DateTime?
+  closedAt             DateTime?
+  attentionDueAt       DateTime?
+  resolutionDueAt      DateTime?
+  slaAttentionMet      Boolean?
+  slaResolutionMet     Boolean?
+  slaMet               Boolean?
+  assignments          TicketAssignment[]
+  history              TicketHistory[]
+  comments             TicketComment[]
+  notifications        Notification[]
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@index([clientId])
+  @@index([assignedTechnicianId])
+  @@index([categoryId])
+  @@index([status])
+  @@index([priority])
+  @@index([createdAt])
+  @@map("tickets")
+}
+
+model TicketAssignment {
+  id           String    @id @default(uuid())
+  ticketId     String
+  ticket       Ticket    @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  technicianId String
+  technician   User      @relation("AssignmentTechnician", fields: [technicianId], references: [id], onDelete: Restrict)
+  assignedById String
+  assignedBy   User      @relation("AssignmentCreator", fields: [assignedById], references: [id], onDelete: Restrict)
+  assignedAt   DateTime  @default(now())
+  unassignedAt DateTime?
+  isCurrent    Boolean   @default(true)
+  notes        String?   @db.Text
+
+  @@index([ticketId])
+  @@index([technicianId])
+  @@index([isCurrent])
+  @@map("ticket_assignments")
+}
+
+model TicketHistory {
+  id             String        @id @default(uuid())
+  ticketId       String
+  ticket         Ticket        @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  changedById    String
+  changedBy      User          @relation(fields: [changedById], references: [id], onDelete: Restrict)
+  previousStatus TicketStatus?
+  newStatus      TicketStatus
+  action         String
+  comment        String?       @db.Text
+  createdAt      DateTime      @default(now())
+
+  @@index([ticketId])
+  @@index([createdAt])
+  @@map("ticket_history")
+}
+
+model TicketComment {
+  id         String   @id @default(uuid())
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  authorId   String
+  author     User     @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  content    String   @db.Text
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([ticketId])
+  @@map("ticket_comments")
+}
+
+model Notification {
+  id             String             @id @default(uuid())
+  ticketId       String
+  ticket         Ticket             @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  recipientId    String
+  recipient      User               @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+  recipientEmail String
+  subject        String
+  body           String             @db.Text
+  previousStatus TicketStatus?
+  newStatus      TicketStatus
+  status         NotificationStatus @default(PENDING)
+  errorMessage   String?            @db.Text
+  sentAt         DateTime?
+  createdAt      DateTime           @default(now())
+
+  @@index([ticketId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("notifications")
+}
